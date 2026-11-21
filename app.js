@@ -13334,6 +13334,206 @@ async function showAdminEvents(){
 }
 
 
+/* ============================================================
+   🔔 RELANCE DES NON-RÉPONDANTS — FESTIVITÉS
+   ============================================================ */
+
+async function remindEventNonResponders(eventId){
+
+  try{
+
+    if(!member || member.role !== 'admin'){
+      throw new Error('Accès administrateur requis.');
+    }
+
+    const {data:event,error:eventError} = await db
+      .from('events')
+      .select('id,title')
+      .eq('id',eventId)
+      .single();
+
+    if(eventError) throw eventError;
+
+    const {data:members,error:membersError} = await db
+      .from('members')
+      .select('id')
+      .eq('active',true);
+
+    if(membersError) throw membersError;
+
+    const {data:responses,error:responsesError} = await db
+      .from('event_responses')
+      .select('member_id')
+      .eq('event_id',eventId);
+
+    if(responsesError) throw responsesError;
+
+    const answeredIds = new Set(
+      (responses || []).map(r => String(r.member_id))
+    );
+
+    const nonResponders = (members || []).filter(
+      m => !answeredIds.has(String(m.id))
+    );
+
+    if(!nonResponders.length){
+      alert('✅ Tous les membres ont répondu.');
+      return;
+    }
+
+    let sent = 0;
+    let failed = 0;
+
+    for(const m of nonResponders){
+
+      const {error} = await db.functions.invoke(
+        'send-push',
+        {
+          body:{
+            member_id:m.id,
+            title:'🎉 Relance — Festivité',
+            message:`N'oubliez pas de répondre à la festivité : ${event.title}`
+          }
+        }
+      );
+
+      if(error){
+        console.error('Erreur Push membre :',m.id,error);
+        failed++;
+      }else{
+        sent++;
+      }
+
+    }
+
+    alert(
+      `🔔 Relance terminée !\n\n`+
+      `Festivité : ${event.title}\n\n`+
+      `Notifications envoyées : ${sent}\n`+
+      `Échecs : ${failed}`
+    );
+
+  }catch(error){
+
+    console.error('ERREUR RELANCE FESTIVITÉ :',error);
+
+    alert(
+      error.message ||
+      'Impossible de relancer les non-répondants.'
+    );
+
+  }
+
+}
+
+
+/* ============================================================
+   🔔 RELANCE DES NON-RÉPONDANTS — SONDAGES
+   ============================================================ */
+
+async function remindPollNonResponders(pollId){
+
+  try{
+
+    if(!member || member.role !== 'admin'){
+      throw new Error('Accès administrateur requis.');
+    }
+
+    const {data:poll,error:pollError} = await db
+      .from('polls')
+      .select('id,title,question')
+      .eq('id',pollId)
+      .single();
+
+    if(pollError) throw pollError;
+
+    const {data:members,error:membersError} = await db
+      .from('members')
+      .select('id')
+      .eq('active',true);
+
+    if(membersError) throw membersError;
+
+    const {data:responses,error:responsesError} = await db
+      .from('poll_responses')
+      .select('member_id')
+      .eq('poll_id',pollId);
+
+    if(responsesError) throw responsesError;
+
+    // Un membre ayant plusieurs choix ne compte qu'une fois.
+    const answeredIds = new Set(
+      (responses || []).map(r => String(r.member_id))
+    );
+
+    const nonResponders = (members || []).filter(
+      m => !answeredIds.has(String(m.id))
+    );
+
+    if(!nonResponders.length){
+      alert('✅ Tous les membres ont répondu.');
+      return;
+    }
+
+    const pollTitle =
+      poll.question || poll.title || 'Sondage';
+
+    let sent = 0;
+    let failed = 0;
+
+    for(const m of nonResponders){
+
+      const {error} = await db.functions.invoke(
+        'send-push',
+        {
+          body:{
+            member_id:m.id,
+            title:'📊 Relance — Sondage',
+            message:`N'oubliez pas de répondre au sondage : ${pollTitle}`
+          }
+        }
+      );
+
+      if(error){
+        console.error('Erreur Push membre :',m.id,error);
+        failed++;
+      }else{
+        sent++;
+      }
+
+    }
+
+    alert(
+      `🔔 Relance terminée !\n\n`+
+      `Sondage : ${pollTitle}\n\n`+
+      `Notifications envoyées : ${sent}\n`+
+      `Échecs : ${failed}`
+    );
+
+  }catch(error){
+
+    console.error('ERREUR RELANCE SONDAGE :',error);
+
+    alert(
+      error.message ||
+      'Impossible de relancer les non-répondants.'
+    );
+
+  }
+
+}
+
+
+/* ============================================================
+   🌐 EXPOSITION DES FONCTIONS AUX BOUTONS
+   ============================================================ */
+
+window.remindEventNonResponders =
+  remindEventNonResponders;
+
+window.remindPollNonResponders =
+  remindPollNonResponders;
+
 
 // ============================================================
 // 📊 GESTION ADMIN — SONDAGES
