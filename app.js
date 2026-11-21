@@ -13439,11 +13439,11 @@ async function remindPollNonResponders(pollId){
       throw new Error('Accès administrateur requis.');
     }
 
-    const {data:poll,error:pollError} = await db
-      .from('polls')
-      .select('id,title,question')
-      .eq('id',pollId)
-      .single();
+   const {data:poll,error:pollError} = await db
+  .from('polls')
+  .select('id,title')
+  .eq('id',pollId)
+  .single();
 
     if(pollError) throw pollError;
 
@@ -13475,8 +13475,7 @@ async function remindPollNonResponders(pollId){
       return;
     }
 
-    const pollTitle =
-      poll.question || poll.title || 'Sondage';
+const pollTitle = poll.title || 'Sondage';
 
     let sent = 0;
     let failed = 0;
