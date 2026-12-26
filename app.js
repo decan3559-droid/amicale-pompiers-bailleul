@@ -37086,8 +37086,8 @@ async function showMemberList(type){
     alert('Accès réservé à l’administrateur.');
     return;
   }
-
-  const isAdmin = type === 'admin';
+const isAdmin = type === 'admin';
+const isAll = type === 'all';
 
   try{
 
@@ -37102,15 +37102,19 @@ async function showMemberList(type){
       return;
     }
 
-    const list = (data || []).filter(m =>
-      isAdmin
-        ? m.role === 'admin'
-        : m.role !== 'admin'
-    );
+ const list = (data || []).filter(m => {
+  if(isAll) return true;
 
-    const title = isAdmin
-      ? '👑 Administrateurs'
-      : '👥 Utilisateurs';
+  return isAdmin
+    ? m.role === 'admin'
+    : m.role !== 'admin';
+});
+
+const title = isAll
+  ? '👥 Gestion des membres'
+  : isAdmin
+    ? '👑 Administrateurs'
+    : '👥 Utilisateurs';
 
     let rows = '';
 
