@@ -10871,19 +10871,23 @@ async function showMyEventResponses(){
         gift_requested,
         comment,
         responded_at,
-        events(
-          title,
-          event_date,
-          event_time,
-          location
-        )
+     events(
+  title,
+  event_date,
+  event_time,
+  location,
+  active
+)
       `)
       .eq('member_id',member.id)
       .order('responded_at',{ascending:false});
 
     if(error)throw error;
 
-    const list=responses||[];
+    // Ne conserver que les réponses aux festivités actives
+const list = (responses || []).filter(r =>
+  r.events && r.events.active !== false
+);
 
     let html=`
       <h2>📋 Mes réponses aux festivités</h2>
