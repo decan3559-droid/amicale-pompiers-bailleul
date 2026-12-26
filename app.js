@@ -12690,42 +12690,77 @@ async function setRequestStatus(id,status){
 
 }
 
+
 async function deleteMember(id){
-  if(!confirm(
-    '⚠️ Voulez-vous vraiment supprimer ce membre ?\n\n' +
-    'Cette action est définitive.'
-  )){
-    return;
-  }
 
   try{
 
-    if(!member?.id){
-      alert('Vous devez être connecté.');
+    // Vérification des droits administrateur
+    if(!member || String(member.role).toLowerCase() !== 'admin'){
+      alert('⛔ Accès réservé aux administrateurs.');
       return;
     }
 
-    if(String(id)===String(member.id)){
-      alert('❌ Vous ne pouvez pas supprimer votre propre compte administrateur.');
+    // Empêcher la suppression de son propre compte
+    if(String(id) === String(member.id)){
+      alert('⛔ Vous ne pouvez pas supprimer votre propre compte.');
       return;
     }
-    
-// Supprime les affectations de calendrier liées au membre
-const { error:calendarAssignmentsError } = await db
-  .from('calendar_assignments')
-  .delete()
-  .eq('member_id', id);
 
-if(calendarAssignmentsError){
-  throw calendarAssignmentsError;
-}
-    
-    const {error}=await db
+    // Récupération du membre concerné
+    const { data: target, error: targetError } = await db
+      .from('members')
+      .select('id, first_name, last_name, role')
+      .eq('id', id)
+      .maybeSingle();
+
+    if(targetError) throw targetError;
+
+    if(!target){
+      alert('Membre introuvable.');
+      return;
+    }
+
+    // Protection du dernier administrateur
+    if(String(target.role).toLowerCase() === 'admin'){
+
+      const { data: admins, error: adminsError } = await db
+        .from('members')
+        .select('id')
+        .eq('role', 'admin');
+
+      if(adminsError) throw adminsError;
+
+      if((admins || []).length <= 1){
+        alert('⛔ Impossible de supprimer le dernier administrateur.');
+        return;
+      }
+    }
+
+    const nom = `${target.first_name || ''} ${target.last_name || ''}`.trim();
+
+    // Confirmation
+    if(!confirm(
+      `⚠️ Voulez-vous vraiment supprimer ${nom} ?\n\nCette action est définitive.`
+    )){
+      return;
+    }
+
+    // Suppression des affectations au calendrier
+    const { error: calendarError } = await db
+      .from('calendar_assignments')
+      .delete()
+      .eq('member_id', id);
+
+    if(calendarError) throw calendarError;
+
+    // Suppression du membre
+    const { error } = await db
       .from('members')
       .delete()
-      .eq('id',id);
+      .eq('id', id);
 
-    if(error)throw error;
+    if(error) throw error;
 
     alert('✅ Membre supprimé.');
 
@@ -12733,13 +12768,10 @@ if(calendarAssignmentsError){
 
   }catch(error){
 
-    console.error(
-      'ERREUR SUPPRESSION MEMBRE :',
-      error
-    );
+    console.error('ERREUR SUPPRESSION MEMBRE :', error);
 
     alert(
-      error.message||
+      error.message ||
       'Impossible de supprimer le membre.'
     );
   }
@@ -17178,37 +17210,90 @@ async function changeCode(id){
   }
 
 }
-async function toggleMember(id,active){
+
+async function toggleMember(id, active){
+
   try{
-    const {error}=await db.from('members').update({active}).eq('id',id);
-    if(error)throw error;
-/* =====================================================
-   📜 HISTORIQUE — ACTIVATION / DÉSACTIVATION MEMBRE
-===================================================== */
 
-if(typeof addSystemHistory === 'function'){
-
-  await addSystemHistory(
-    'members',
-    active
-      ? 'Activation d’un membre'
-      : 'Désactivation d’un membre',
-    active
-      ? `Le membre ${id} a été activé.`
-      : `Le membre ${id} a été désactivé.`,
-    'success',
-    {
-      member_id: id,
-      active: active
+    // Vérification des droits administrateur
+    if(!member || String(member.role).toLowerCase() !== 'admin'){
+      alert('⛔ Accès réservé aux administrateurs.');
+      return;
     }
-  );
 
-}
-    
+    // Récupération du membre concerné
+    const { data: target, error: targetError } = await db
+      .from('members')
+      .select('id, first_name, last_name, role, active')
+      .eq('id', id)
+      .maybeSingle();
+
+    if(targetError) throw targetError;
+
+    if(!target){
+      alert('Membre introuvable.');
+      return;
+    }
+
+    // Empêcher de désactiver son propre compte
+    if(!active && String(id) === String(member.id)){
+      alert('⛔ Vous ne pouvez pas désactiver votre propre compte.');
+      return;
+    }
+
+    // Protection du dernier administrateur actif
+    if(!active && String(target.role).toLowerCase() === 'admin'){
+
+      const { data: admins, error: adminsError } = await db
+        .from('members')
+        .select('id')
+        .eq('role', 'admin')
+        .eq('active', true);
+
+      if(adminsError) throw adminsError;
+
+      if((admins || []).length <= 1){
+        alert('⛔ Impossible de désactiver le dernier administrateur actif.');
+        return;
+      }
+    }
+
+    const nom = `${target.first_name || ''} ${target.last_name || ''}`.trim();
+
+    if(!confirm(
+      active
+        ? `Voulez-vous réactiver ${nom} ?`
+        : `Voulez-vous vraiment désactiver ${nom} ?`
+    )){
+      return;
+    }
+
+    const { error } = await db
+      .from('members')
+      .update({ active })
+      .eq('id', id);
+
+    if(error) throw error;
+
+    if(typeof addSystemHistory === 'function'){
+      await addSystemHistory(
+        'members',
+        active ? 'Activation d’un membre' : 'Désactivation d’un membre',
+        active
+          ? `Le membre ${nom} a été activé.`
+          : `Le membre ${nom} a été désactivé.`,
+        'success',
+        { member_id: id, active: active }
+      );
+    }
+
     await renderAdmin();
-  }catch(error){alert(error.message||'Impossible de modifier le membre.');}
-}
 
+  }catch(error){
+    console.error('ERREUR ACTIVATION MEMBRE :', error);
+    alert(error.message || 'Impossible de modifier le membre.');
+  }
+}
 
 /* =========================================================
    LISTINGS ADMIN
@@ -39299,7 +39384,42 @@ console.log('MEMBRE ACTUEL =', member);
 
     }
 
+    // =====================================================
+    // 🛡️ PROTECTION DU DERNIER ADMINISTRATEUR
+    // =====================================================
 
+    const { data: currentTarget, error: currentTargetError } = await db
+      .from('members')
+      .select('id, role')
+      .eq('id', id)
+      .maybeSingle();
+
+    if(currentTargetError) throw currentTargetError;
+
+    if(!currentTarget){
+      alert('Membre introuvable.');
+      return;
+    }
+
+    // Si on retire le rôle admin à un administrateur
+    if(
+      String(currentTarget.role).toLowerCase() === 'admin' &&
+      String(role).toLowerCase() !== 'admin'
+    ){
+
+      const { data: admins, error: adminsError } = await db
+        .from('members')
+        .select('id')
+        .eq('role', 'admin');
+
+      if(adminsError) throw adminsError;
+
+      if((admins || []).length <= 1){
+        alert('⛔ Impossible de retirer le rôle au dernier administrateur.');
+        return;
+      }
+
+    }
     /* =====================================================
        1. MODIFICATION DU MEMBRE
        ===================================================== */
