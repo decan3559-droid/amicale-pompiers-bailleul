@@ -43600,6 +43600,7 @@ async function showEventNonResponders(eventId) {
 
 
 
+
 async function eventRecap(id) {
   try {
     const { data: event, error: eventError } = await db
@@ -43628,24 +43629,34 @@ async function eventRecap(id) {
     const list = responses || [];
     const manual = manualAttendees || [];
 
+    // Classement des membres
     const present = list.filter(r => r.attending === true);
     const absent = list.filter(r => r.attending === false);
 
+    // Classement des participants extérieurs
     const manualPresent = manual.filter(r => r.attending === true);
     const manualAbsent = manual.filter(r => r.attending === false);
 
+    // Totaux
     const totalSpouses =
       present.filter(r => r.spouse_attending === true).length +
       manualPresent.filter(r => r.spouse_attending === true).length;
 
     const totalChildren =
-      present.reduce((total, r) => total + Math.max(0, Number(r.children_count) || 0), 0) +
-      manualPresent.reduce((total, r) => total + Math.max(0, Number(r.children_count) || 0), 0);
+      present.reduce(
+        (total, r) => total + Math.max(0, Number(r.children_count) || 0),
+        0
+      ) +
+      manualPresent.reduce(
+        (total, r) => total + Math.max(0, Number(r.children_count) || 0),
+        0
+      );
 
     const totalPresent = present.length + manualPresent.length;
     const totalParticipants = totalPresent + totalSpouses + totalChildren;
 
-    const memberRows = list.map(r => {
+    // Construction des lignes des membres
+    const buildMemberRows = rows => rows.map(r => {
       const m = r.members || {};
       const nom = `${m.first_name || ''} ${m.last_name || ''}`.trim() || 'Membre inconnu';
       const commentaire = String(r.comment || '').trim();
@@ -43661,20 +43672,28 @@ async function eventRecap(id) {
           </td>
           <td>${r.attending === true ? '✅ Présent(e)' : '❌ Absent(e)'}</td>
           <td>${r.attending === true ? (r.spouse_attending === true ? '💑 Oui' : 'Non') : '—'}</td>
-          <td style="text-align:center">${r.attending === true ? Math.max(0, Number(r.children_count) || 0) : 0}</td>
+          <td style="text-align:center">
+            ${r.attending === true ? Math.max(0, Number(r.children_count) || 0) : 0}
+          </td>
           <td>—</td>
         </tr>
       `;
     }).join('');
 
-    const manualRows = manual.map(r => {
+    const presentMemberRows = buildMemberRows(present);
+    const absentMemberRows = buildMemberRows(absent);
+
+    // Construction des lignes des participants extérieurs
+    const buildManualRows = rows => rows.map(r => {
       const commentaire = String(r.comment || '').trim();
       const nom = String(r.full_name || 'Participant externe');
+
       const conjoint = r.attending === true
         ? (r.spouse_attending === true
             ? `💑 Oui${r.spouse_name ? ` — ${esc(r.spouse_name)}` : ''}`
             : 'Non')
         : '—';
+
       const enfants = r.attending === true
         ? Math.max(0, Number(r.children_count) || 0)
         : 0;
@@ -43706,7 +43725,47 @@ async function eventRecap(id) {
       `;
     }).join('');
 
-    const allRows = memberRows + manualRows;
+    const manualPresentRows = buildManualRows(manualPresent);
+    const manualAbsentRows = buildManualRows(manualAbsent);
+
+    // Ordre final : membres présents, extérieurs, membres absents
+    const allRows = `
+      <tr class="event-section">
+        <td colspan="5" style="background:#e8f5e9;font-weight:bold">
+          ✅ MEMBRES PRÉSENTS (${present.length})
+        </td>
+      </tr>
+      ${presentMemberRows || `
+        <tr><td colspan="5">Aucun membre présent.</td></tr>
+      `}
+
+      <tr class="event-section">
+        <td colspan="5" style="background:#e3f2fd;font-weight:bold">
+          👥 PARTICIPANTS EXTÉRIEURS PRÉSENTS (${manualPresent.length})
+        </td>
+      </tr>
+      ${manualPresentRows || `
+        <tr><td colspan="5">Aucun participant extérieur présent.</td></tr>
+      `}
+
+      <tr class="event-section">
+        <td colspan="5" style="background:#e3f2fd;font-weight:bold">
+          👥 PARTICIPANTS EXTÉRIEURS ABSENTS (${manualAbsent.length})
+        </td>
+      </tr>
+      ${manualAbsentRows || `
+        <tr><td colspan="5">Aucun participant extérieur absent.</td></tr>
+      `}
+
+      <tr class="event-section">
+        <td colspan="5" style="background:#ffebee;font-weight:bold">
+          ❌ MEMBRES ABSENTS (${absent.length})
+        </td>
+      </tr>
+      ${absentMemberRows || `
+        <tr><td colspan="5">Aucun membre absent.</td></tr>
+      `}
+    `;
 
     openModal(`
       <h2>📋 Récapitulatif</h2>
@@ -43728,7 +43787,7 @@ async function eventRecap(id) {
       </button>
 
       <div class="table-wrap" style="margin-top:15px">
-        <table class="table">
+        <table class="table event-recap-table">
           <thead>
             <tr>
               <th>Personne</th>
@@ -43739,13 +43798,7 @@ async function eventRecap(id) {
             </tr>
           </thead>
           <tbody>
-            ${allRows || `
-              <tr>
-                <td colspan="5" style="text-align:center">
-                  Aucun participant enregistré.
-                </td>
-              </tr>
-            `}
+            ${allRows}
           </tbody>
         </table>
       </div>
@@ -43754,7 +43807,7 @@ async function eventRecap(id) {
         <h3>📊 Total des participants</h3>
 
         <p>👤 Membres présents : <strong>${present.length}</strong></p>
-        <p>➕ Participants externes présents : <strong>${manualPresent.length}</strong></p>
+        <p>➕ Participants extérieurs présents : <strong>${manualPresent.length}</strong></p>
         <p>💑 Conjoints présents : <strong>${totalSpouses}</strong></p>
         <p>👶 Enfants présents : <strong>${totalChildren}</strong></p>
 
@@ -43766,7 +43819,7 @@ async function eventRecap(id) {
         </p>
 
         <p>❌ Membres absents : <strong>${absent.length}</strong></p>
-        <p>❌ Participants externes absents : <strong>${manualAbsent.length}</strong></p>
+        <p>❌ Participants extérieurs absents : <strong>${manualAbsent.length}</strong></p>
       </div>
 
       <div class="row" style="margin-top:15px">
@@ -43778,12 +43831,12 @@ async function eventRecap(id) {
         </button>
       </div>
     `);
+
   } catch (error) {
     console.error('ERREUR RÉCAPITULATIF :', error);
     alert(error.message || 'Impossible de charger le récapitulatif.');
   }
 }
-
 
 /* =========================================================
    AJOUTER UN PARTICIPANT EXTERNE
