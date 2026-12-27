@@ -1,8 +1,8 @@
 name: Supabase Keep Alive
 
-on:
+'on':
   schedule:
-    - cron: "0 8,14,20 * * *"
+    - cron: '0 8,14,20 * * *'
   workflow_dispatch:
 
 jobs:
@@ -13,5 +13,6 @@ jobs:
       - name: Ping Supabase
         run: |
           curl --fail --silent --show-error \
-          "https://hsdyjmwa...supabase.co/rest/v1/" \
-          -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}"
+            "${{ secrets.SUPABASE_URL }}/rest/v1/" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}"
+          
