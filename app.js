@@ -25375,6 +25375,40 @@ function openAdminMenu(){
 
   <div class="admin-menu-arrow">›</div>
 </button>
+
+<!-- BUREAU DE L'AMICALE -->
+<button
+  type="button"
+  onclick="
+    closeModal();
+    showAmicaleBureau();
+  "
+  style="
+    grid-column:1/-1;
+    min-height:82px;
+    border:0;
+    border-radius:16px;
+    background:#1f2937;
+    color:white;
+    cursor:pointer;
+    padding:14px 18px;
+    font-family:inherit;
+    display:flex;
+    align-items:center;
+    gap:14px;
+    text-align:left;
+  "
+>
+  <span style="font-size:27px;">🏛️</span>
+  <span>
+    <strong style="display:block;font-size:16px;">
+      Bureau de l’amicale
+    </strong>
+    <small style="display:block;margin-top:3px;opacity:.75;">
+      Composition et candidatures
+    </small>
+  </span>
+</button>
       <!-- MEMBRES -->
 
       <button
