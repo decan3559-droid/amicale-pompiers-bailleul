@@ -5345,6 +5345,37 @@ window.showMemberMenu = function(){
           </div>
 
         </button>
+        <!-- BUREAU DE L'AMICALE -->
+        <button
+          type="button"
+          onclick="closeModal(); showAmicaleBureau();"
+          style="
+            grid-column:1/-1;
+            min-height:82px;
+            border:0;
+            border-radius:16px;
+            background:#1f2937;
+            color:white;
+            cursor:pointer;
+            padding:14px 18px;
+            font-family:inherit;
+            display:flex;
+            align-items:center;
+            gap:14px;
+            text-align:left;
+          "
+        >
+          <span style="font-size:27px;">🏛️</span>
+          <span>
+            <strong style="display:block;font-size:16px;">
+              Bureau de l’amicale
+            </strong>
+            <small style="display:block;margin-top:3px;opacity:.75;">
+              Composition et candidatures
+            </small>
+          </span>
+        </button>
+
 
       </div>
 
@@ -53933,6 +53964,405 @@ window.saveCalendarEvent = saveCalendarEvent;
     blockUserContextMenu,
     true
   );
+
+  
+// ============================================================
+// BUREAU DE L'AMICALE — COMPOSITION ET CANDIDATURES
+// ============================================================
+
+async function showAmicaleBureau(){
+  openModal(`<div style="max-width:760px;margin:auto;padding:6px;">
+    <h2 style="margin:0 0 6px;color:#c8101e;">🏛️ Bureau de l’amicale</h2>
+    <p style="margin:0 0 18px;color:#64748b;">Composition actuelle et candidatures au bureau.</p>
+    <div id="amicaleBureauContent" style="padding:12px 0;">Chargement…</div>
+    <button class="ghost" type="button" onclick="closeModal()" style="margin-top:16px;">Fermer</button>
+  </div>`);
+  await loadAmicaleBureau();
+}
+
+async function loadAmicaleBureau(){
+  const target=document.getElementById('amicaleBureauContent');
+  if(!target) return;
+
+  try{
+    const [{data:posts,error:postErr},{data:settings,error:setErr}]=await Promise.all([
+      db.from('amicale_bureau').select('*').order('display_order',{ascending:true}).order('poste',{ascending:true}),
+      db.from('amicale_bureau_settings').select('*').eq('id',true).maybeSingle()
+    ]);
+
+    if(postErr) throw postErr;
+    if(setErr) throw setErr;
+
+    const ids=(posts||[]).map(p=>p.member_id).filter(Boolean);
+    let membersById={};
+
+    if(ids.length){
+      const {data:membersList,error}=await db.from('members')
+        .select('id,first_name,last_name').in('id',ids);
+      if(error) throw error;
+      (membersList||[]).forEach(m=>membersById[String(m.id)]=m);
+    }
+
+    let html=`<h3 style="margin:8px 0 12px;">Composition actuelle</h3>`;
+
+    if(!posts?.length){
+      html+=`<div style="padding:16px;border-radius:12px;background:#f3f4f6;color:#64748b;">
+        La composition du bureau n’a pas encore été renseignée.
+      </div>`;
+    }else{
+      html+=`<div style="display:grid;gap:9px;">`+
+      posts.map(p=>{
+        const m=membersById[String(p.member_id)];
+        const name=m?`${m.first_name||''} ${m.last_name||''}`.trim():'Poste à pourvoir';
+
+        return `<div style="padding:13px 15px;border:1px solid #e5e7eb;border-radius:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <strong>${esc(p.poste)}</strong>
+          <span>${esc(name)}</span>
+        </div>`;
+      }).join('')+`</div>`;
+    }
+
+    const opened=!!settings?.candidatures_open;
+
+    html+=`<div style="margin-top:24px;padding:17px;border-radius:14px;background:#f8fafc;border:1px solid #e2e8f0;">
+      <h3 style="margin:0 0 8px;">🗳️ Candidature au vote</h3>
+      <p style="margin:0 0 12px;color:#64748b;">
+        Le vote se déroulera en dehors de l’application. Vous pouvez simplement signaler votre souhait de candidater, sans choisir de poste.
+      </p>
+      <div style="margin-bottom:12px;font-weight:700;color:${opened?'#15803d':'#b91c1c'};">
+        ${opened?'🟢 Les candidatures sont ouvertes.':'🔴 Les candidatures sont actuellement fermées.'}
+      </div>
+      <div id="amicaleMyCandidature">Vérification de votre candidature…</div>
+    </div>`;
+
+    if(member?.role==='admin'){
+      html+=`<div style="margin-top:20px;display:flex;gap:9px;flex-wrap:wrap;">
+        <button class="primary" type="button" onclick="manageAmicaleBureau()">⚙️ Gérer la composition</button>
+        <button class="secondary" type="button" onclick="manageAmicaleCandidatures()">👥 Voir les candidats</button>
+        <button class="secondary" type="button" onclick="toggleAmicaleCandidatures(${!opened})">
+          ${opened?'Fermer':'Ouvrir'} les candidatures
+        </button>
+      </div>`;
+    }
+
+    target.innerHTML=html;
+    await loadMyAmicaleCandidature(opened);
+
+  }catch(error){
+    console.error('ERREUR BUREAU AMICALE :',error);
+    target.innerHTML=`<p style="color:#b91c1c;">
+      Impossible de charger le bureau : ${esc(error.message||'erreur inconnue')}
+    </p>`;
+  }
+}
+
+async function loadMyAmicaleCandidature(opened){
+  const el=document.getElementById('amicaleMyCandidature');
+  if(!el)return;
+
+  try{
+    const {data:memberId,error:idErr}=await db.rpc('current_member_id');
+    if(idErr)throw idErr;
+    if(!memberId)throw new Error('Membre connecté introuvable.');
+
+    const {data:application,error}=await db.from('amicale_candidatures')
+      .select('id,created_at')
+      .eq('member_id',memberId)
+      .maybeSingle();
+
+    if(error)throw error;
+
+    if(application){
+      el.innerHTML=`<div style="color:#15803d;font-weight:700;">
+        ✅ Votre candidature est bien enregistrée.
+      </div>
+      <small style="color:#64748b;">
+        Enregistrée le ${new Date(application.created_at).toLocaleDateString('fr-FR')}
+      </small>`;
+    }else if(opened){
+      el.innerHTML=`<button class="primary" type="button" onclick="submitAmicaleCandidature()">
+        🙋 Je souhaite candidater au bureau de l’amicale
+      </button>`;
+    }else{
+      el.innerHTML=`<span style="color:#64748b;">
+        Aucune candidature enregistrée pour le moment.
+      </span>`;
+    }
+
+  }catch(error){
+    console.error(error);
+    el.innerHTML=`<span style="color:#b91c1c;">
+      Impossible de vérifier votre candidature.
+    </span>`;
+  }
+}
+
+async function submitAmicaleCandidature(){
+  try{
+    const {data:memberId,error:idErr}=await db.rpc('current_member_id');
+    if(idErr)throw idErr;
+    if(!memberId)throw new Error('Membre connecté introuvable.');
+
+    const {data:settings,error:setErr}=await db.from('amicale_bureau_settings')
+      .select('candidatures_open').eq('id',true).single();
+
+    if(setErr)throw setErr;
+
+    if(!settings.candidatures_open){
+      alert('Les candidatures sont fermées.');
+      await loadAmicaleBureau();
+      return;
+    }
+
+    const {error}=await db.from('amicale_candidatures').insert({
+      member_id:memberId
+    });
+
+    if(error){
+      if(error.code==='23505')throw new Error('Votre candidature est déjà enregistrée.');
+      throw error;
+    }
+
+    alert('Votre candidature a bien été enregistrée.');
+    await loadAmicaleBureau();
+
+  }catch(error){
+    console.error(error);
+    alert(error.message||'Impossible d’enregistrer votre candidature.');
+  }
+}
+
+async function toggleAmicaleCandidatures(open){
+  if(member?.role!=='admin')
+    return alert('Accès réservé à l’administrateur.');
+
+  try{
+    const {error}=await db.from('amicale_bureau_settings')
+      .update({
+        candidatures_open:!!open,
+        updated_at:new Date().toISOString()
+      }).eq('id',true);
+
+    if(error)throw error;
+    await loadAmicaleBureau();
+
+  }catch(error){
+    console.error(error);
+    alert(error.message||'Modification impossible.');
+  }
+}
+
+async function manageAmicaleBureau(){
+  if(member?.role!=='admin')
+    return alert('Accès réservé à l’administrateur.');
+
+  try{
+    const [{data:posts,error:pErr},{data:membersList,error:mErr}]=await Promise.all([
+      db.from('amicale_bureau').select('*').order('display_order',{ascending:true}),
+      db.from('members').select('id,first_name,last_name').order('last_name',{ascending:true})
+    ]);
+
+    if(pErr)throw pErr;
+    if(mErr)throw mErr;
+
+    const memberOptions=(membersList||[]).map(m=>
+      `<option value="${esc(m.id)}">${esc(`${m.first_name||''} ${m.last_name||''}`.trim())}</option>`
+    ).join('');
+
+    const rows=(posts||[]).map(p=>{
+      const opts=(membersList||[]).map(m=>
+        `<option value="${esc(m.id)}" ${String(m.id)===String(p.member_id)?'selected':''}>
+          ${esc(`${m.first_name||''} ${m.last_name||''}`.trim())}
+        </option>`
+      ).join('');
+
+      return `<div style="padding:13px;border:1px solid #e5e7eb;border-radius:12px;margin:9px 0;">
+        <label>Intitulé du poste</label>
+        <input id="bureauPoste_${p.id}" value="${esc(p.poste)}" style="width:100%;box-sizing:border-box;margin:5px 0 9px;">
+
+        <label>Titulaire</label>
+        <select id="bureauMember_${p.id}" style="width:100%;box-sizing:border-box;margin:5px 0 9px;">
+          <option value="">Poste à pourvoir</option>${opts}
+        </select>
+
+        <label>Ordre d’affichage</label>
+        <input id="bureauOrder_${p.id}" type="number" value="${Number(p.display_order)||0}" style="width:100%;box-sizing:border-box;margin:5px 0 9px;">
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="primary" onclick="saveAmicaleBureauPost('${p.id}')">Enregistrer</button>
+          <button class="secondary" onclick="deleteAmicaleBureauPost('${p.id}')">Supprimer</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    openModal(`<div style="max-width:760px;margin:auto;padding:6px;">
+      <h2>⚙️ Gérer la composition</h2>
+      <h3>Ajouter un poste</h3>
+
+      <label>Intitulé du poste</label>
+      <input id="newAmicalePoste" placeholder="Ex. Président" style="width:100%;box-sizing:border-box;margin:5px 0 10px;">
+
+      <label>Titulaire</label>
+      <select id="newAmicaleMember" style="width:100%;box-sizing:border-box;margin:5px 0 10px;">
+        <option value="">Poste à pourvoir</option>${memberOptions}
+      </select>
+
+      <label>Ordre d’affichage</label>
+      <input id="newAmicaleOrder" type="number" value="0" style="width:100%;box-sizing:border-box;margin:5px 0 12px;">
+
+      <button class="primary" onclick="addAmicaleBureauPost()">➕ Ajouter le poste</button>
+
+      <hr style="margin:20px 0;border:0;border-top:1px solid #e5e7eb;">
+      <h3>Postes existants</h3>
+      ${rows||'<p>Aucun poste créé.</p>'}
+      <button class="secondary" onclick="showAmicaleBureau()">Retour au bureau</button>
+    </div>`);
+
+  }catch(error){
+    console.error(error);
+    alert(error.message||'Impossible de charger la gestion du bureau.');
+  }
+}
+
+async function addAmicaleBureauPost(){
+  if(member?.role!=='admin')return;
+
+  const poste=document.getElementById('newAmicalePoste')?.value.trim();
+  const memberId=document.getElementById('newAmicaleMember')?.value||null;
+  const order=Number(document.getElementById('newAmicaleOrder')?.value)||0;
+
+  if(!poste)return alert('Saisissez un intitulé de poste.');
+
+  try{
+    const {error}=await db.from('amicale_bureau').insert({
+      poste,member_id:memberId,display_order:order
+    });
+    if(error)throw error;
+    await manageAmicaleBureau();
+
+  }catch(error){
+    console.error(error);
+    alert(error.message||'Ajout impossible.');
+  }
+}
+
+async function saveAmicaleBureauPost(id){
+  if(member?.role!=='admin')return;
+
+  const poste=document.getElementById(`bureauPoste_${id}`)?.value.trim();
+  const memberId=document.getElementById(`bureauMember_${id}`)?.value||null;
+  const order=Number(document.getElementById(`bureauOrder_${id}`)?.value)||0;
+
+  if(!poste)return alert('L’intitulé du poste est obligatoire.');
+
+  try{
+    const {error}=await db.from('amicale_bureau').update({
+      poste,member_id:memberId,display_order:order
+    }).eq('id',id);
+
+    if(error)throw error;
+    await manageAmicaleBureau();
+
+  }catch(error){
+    console.error(error);
+    alert(error.message||'Modification impossible.');
+  }
+}
+
+async function deleteAmicaleBureauPost(id){
+  if(member?.role!=='admin')return;
+  if(!confirm('Supprimer ce poste du bureau ?'))return;
+
+  try{
+    const {error}=await db.from('amicale_bureau').delete().eq('id',id);
+    if(error)throw error;
+    await manageAmicaleBureau();
+
+  }catch(error){
+    console.error(error);
+    alert(error.message||'Suppression impossible.');
+  }
+}
+
+async function manageAmicaleCandidatures(){
+  if(member?.role!=='admin')
+    return alert('Accès réservé à l’administrateur.');
+
+  try{
+    const {data:applications,error}=await db.from('amicale_candidatures')
+      .select('*').order('created_at',{ascending:true});
+
+    if(error)throw error;
+
+    const ids=(applications||[]).map(a=>a.member_id);
+    let people=[];
+
+    if(ids.length){
+      const {data,error:mErr}=await db.from('members')
+        .select('id,first_name,last_name').in('id',ids);
+      if(mErr)throw mErr;
+      people=data||[];
+    }
+
+    const byId={};
+    people.forEach(m=>byId[String(m.id)]=m);
+
+    const rows=(applications||[]).map(a=>{
+      const m=byId[String(a.member_id)];
+      const name=m?`${m.first_name||''} ${m.last_name||''}`.trim():'Membre introuvable';
+
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid #e5e7eb;border-radius:11px;margin:8px 0;">
+        <div>
+          <strong>${esc(name)}</strong>
+          <div style="font-size:12px;color:#64748b;">
+            ${new Date(a.created_at).toLocaleString('fr-FR')}
+          </div>
+        </div>
+        <button class="secondary" onclick="deleteAmicaleCandidature('${a.id}')">Retirer</button>
+      </div>`;
+    }).join('');
+
+    openModal(`<div style="max-width:700px;margin:auto;padding:6px;">
+      <h2>👥 Candidatures reçues</h2>
+      <div style="font-size:18px;font-weight:800;margin:12px 0;">
+        Nombre de candidatures : ${(applications||[]).length}
+      </div>
+      ${rows||'<p>Aucune candidature enregistrée.</p>'}
+      <button class="secondary" onclick="showAmicaleBureau()">Retour au bureau</button>
+    </div>`);
+
+  }catch(error){
+    console.error(error);
+    alert(error.message||'Impossible de charger les candidatures.');
+  }
+}
+
+async function deleteAmicaleCandidature(id){
+  if(member?.role!=='admin')return;
+  if(!confirm('Retirer cette candidature ?'))return;
+
+  try{
+    const {error}=await db.from('amicale_candidatures').delete().eq('id',id);
+    if(error)throw error;
+    await manageAmicaleCandidatures();
+
+  }catch(error){
+    console.error(error);
+    alert(error.message||'Suppression impossible.');
+  }
+}
+
+// Rendre les fonctions accessibles depuis les boutons HTML
+window.showAmicaleBureau=showAmicaleBureau;
+window.loadAmicaleBureau=loadAmicaleBureau;
+window.submitAmicaleCandidature=submitAmicaleCandidature;
+window.toggleAmicaleCandidatures=toggleAmicaleCandidatures;
+window.manageAmicaleBureau=manageAmicaleBureau;
+window.addAmicaleBureauPost=addAmicaleBureauPost;
+window.saveAmicaleBureauPost=saveAmicaleBureauPost;
+window.deleteAmicaleBureauPost=deleteAmicaleBureauPost;
+window.manageAmicaleCandidatures=manageAmicaleCandidatures;
+window.deleteAmicaleCandidature=deleteAmicaleCandidature;
 
 
 })();
