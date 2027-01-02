@@ -25384,31 +25384,69 @@ function openAdminMenu(){
     showAmicaleBureau();
   "
   style="
-    grid-column:1/-1;
-    min-height:82px;
+    width:100%;
+    min-height:92px;
     border:0;
-    border-radius:16px;
-    background:#1f2937;
-    color:white;
+    border-radius:17px;
+    background:#f8fafc;
+    color:#111827;
     cursor:pointer;
-    padding:14px 18px;
+    padding:16px;
     font-family:inherit;
     display:flex;
     align-items:center;
     gap:14px;
     text-align:left;
+    box-shadow:0 5px 15px rgba(0,0,0,.03);
+    transition:.18s ease;
+  "
+  onmouseover="
+    this.style.transform='translateY(-2px)';
+    this.style.background='#f1f5f9';
+  "
+  onmouseout="
+    this.style.transform='translateY(0)';
+    this.style.background='#f8fafc';
   "
 >
-  <span style="font-size:27px;">🏛️</span>
-  <span>
-    <strong style="display:block;font-size:16px;">
+  <div style="
+    width:60px;
+    min-width:60px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:26px;
+  ">
+    🏛️
+  </div>
+
+  <div style="flex:1;">
+    <div style="
+      font-size:16px;
+      font-weight:800;
+    ">
       Bureau de l’amicale
-    </strong>
-    <small style="display:block;margin-top:3px;opacity:.75;">
+    </div>
+
+    <div style="
+      margin-top:3px;
+      font-size:12px;
+      color:#64748b;
+    ">
       Composition et candidatures
-    </small>
-  </span>
+    </div>
+  </div>
+
+  <div style="
+    color:#94a3b8;
+    font-size:24px;
+    padding-right:4px;
+  ">
+    ›
+  </div>
 </button>
+
+
       <!-- MEMBRES -->
 
       <button
